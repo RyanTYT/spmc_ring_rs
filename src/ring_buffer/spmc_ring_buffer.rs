@@ -236,7 +236,10 @@ impl<T: Clone, const CAPACITY: usize, const NUM_CONSUMERS: usize>
             let last_slowest_head = self.last_slowest_head.with(|v| *v);
             #[cfg(not(feature = "loom"))]
             let last_slowest_head = last_slowest_head_ptr.read();
-            if tail - last_slowest_head == CAPACITY {
+            // wrapping_sub: the zero-consumer guard below prevents the
+            // usize::MAX poison, but a stale cached head must not be able
+            // to underflow this subtraction either.
+            if tail.wrapping_sub(last_slowest_head) == CAPACITY {
                 let current_slowest_head = {
                     let mut slowest_head = usize::MAX;
                     let mut head = self.heads;
@@ -248,7 +251,7 @@ impl<T: Clone, const CAPACITY: usize, const NUM_CONSUMERS: usize>
                     }
                     slowest_head
                 };
-                if last_slowest_head == current_slowest_head {
+                if last_slowest_head == current_slowest_head || num_consumers == 0 {
                     return Err(item);
                 }
 
